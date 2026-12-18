@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "description": "A Better Auth plugin that restricts account creation to allowlisted email domains.",
   "license": "MIT",
-  "private": true,
+  "private": false,
   "type": "module",
   "sideEffects": false,
   "packageManager": "pnpm@12.16.1",
@@ -58,16 +58,16 @@
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "devDependencies": {
-    "@better-auth/core": "^1.6.23",
     "@arethetypeswrong/cli": "^0.18.5",
-    "@biomejs/biome": "^2.6.4",
+    "@better-auth/core": "1.7.17",
+    "@biomejs/biome": "2.6.5",
     "@changesets/cli": "^3.0.3",
     "@types/node": "^26.6.6",
-    "better-auth": "^1.6.23",
+    "better-auth": "1.7.17",
     "publint": "^0.3.25",
     "tsdown": "^0.23.4",
-    "typescript": "^6.0.3",
-    "vitest": "^5.0.5",
+    "typescript": "7.0.2",
+    "vitest": "5.1.0",
     "zod": "^4.6.7"
   }
 }
