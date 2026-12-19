@@ -1,12 +1,127 @@
-# @evensurface/better-auth-context-dev
+<p align="center">
+  <img alt="Cherry blossom tree rendered in ASCII art" src="./cherry-blossom-ascii-large.png" />
+</p>
 
-A Better Auth integration in development for Context.dev. Its primary goal is to let applications call the Context.dev API through the official SDK using credits from a workspace the user authorizes.
+# Better Auth Context.dev
 
-## Planned features
+Add Context.dev sign-in and account linking to your Better Auth app, then call the Context.dev API using the credits of the workspace the user authorizes.
 
-- Make Context.dev API calls using the authorized workspace's credits.
-- Sign in with a Context.dev account.
-- Link a Context.dev account to an existing application account.
+```ts
+await authClient.signIn.social({
+  provider: "context-dev",
+  callbackURL: "/dashboard",
+});
+```
+
+## Installation
+
+Requires Node.js 22.18.0 or later. Once the package is published, install it alongside your existing Better Auth setup.
+
+```sh
+pnpm add @evensurface/better-auth-context-dev
+```
+
+The examples use Better Auth 1.7. Keep `better-auth` and `@better-auth/core` on matching versions.
+
+To try the plugin from a local checkout, run `pnpm install --frozen-lockfile` and `pnpm build` in this repository, then add the checkout from your app with `pnpm add /path/to/better-auth-context-dev`.
+
+## Setup
+
+Create a Context.dev **Server app** and register its exact OAuth redirect URL. With the default Better Auth base path, that’s `https://app.example.com/api/auth/callback/context-dev`. Use your app’s origin and auth base path. [Context.dev OAuth app registration](https://docs.context.dev/oauth-apps#register-an-app)
+
+Set `CONTEXT_DEV_CLIENT_ID` and `CONTEXT_DEV_CLIENT_SECRET` in your server environment. Add the plugin to your Better Auth configuration.
+
+```ts
+import { contextDevOAuth } from "@evensurface/better-auth-context-dev";
+import { betterAuth } from "better-auth";
+
+export const auth = betterAuth({
+  // Keep your existing database adapter and auth options here.
+  plugins: [
+    contextDevOAuth({
+      clientId: process.env.CONTEXT_DEV_CLIENT_ID!,
+      clientSecret: process.env.CONTEXT_DEV_CLIENT_SECRET!,
+      scopes: {
+        "data:execute": true,
+        "logs:read": true,
+      },
+    }),
+  ],
+});
+```
+
+On Better Auth 1.6.23 or later in the 1.6 series, use `/api/auth/oauth2/callback/context-dev` and the 1.6 client flow. [Better Auth 1.6 Generic OAuth](https://better-auth.com/docs/1.6/plugins/generic-oauth)
+
+## Link a Context.dev account
+
+Call `linkSocial` from your account settings while the user is signed in. By default, Better Auth requires the Context.dev email to match the signed-in user’s email. [Better Auth account linking](https://better-auth.com/docs/concepts/users-accounts#manually-linking-accounts)
+
+```ts
+await authClient.linkSocial({
+  provider: "context-dev",
+  callbackURL: "/settings/connections",
+});
+```
+
+## Call Context.dev with workspace credits
+
+Use `getContextDevOAuthAccessToken` in a server route, action, or hook that has authenticated request headers and runs after Better Auth saves the Context.dev account. After a new sign-in, a dashboard request is one place to call it. `getContextDevWorkspaceUsage` can also run in a background job that already has a valid access token with `logs:read`.
+
+Install the official SDK and request `data:execute` for API calls such as scraping or search. [Context.dev TypeScript SDK](https://docs.context.dev/sdks/typescript)
+
+```sh
+pnpm add context.dev
+```
+
+On the server, pass the current request's headers to `getContextDevOAuthAccessToken` and use the returned token as the SDK's `apiKey`. [Calling the Context.dev API with an OAuth token](https://docs.context.dev/oauth-apps/connect#3-call-the-api)
+
+```ts
+import { getContextDevOAuthAccessToken } from "@evensurface/better-auth-context-dev";
+import ContextDev from "context.dev";
+import { auth } from "./auth";
+
+export async function scrapeExample(request: Request) {
+  const accessToken = await getContextDevOAuthAccessToken(auth.api, request.headers);
+  if (!accessToken) {
+    return null;
+  }
+
+  const client = new ContextDev({ apiKey: accessToken });
+  return client.web.scrape({
+    url: "https://example.com",
+    formats: { markdown: true },
+  });
+}
+```
+
+The token helper uses the first linked Context.dev account. It returns `null` if there’s no linked account or token retrieval fails. Errors from listing accounts, such as a missing session, are thrown. Keep tokens on the server.
+
+## Read workspace usage
+
+Request `logs:read` and call `getContextDevWorkspaceUsage` with a token from the linked account.
+
+```ts
+import { getContextDevWorkspaceUsage } from "@evensurface/better-auth-context-dev";
+
+const { usage, needsConsent } = await getContextDevWorkspaceUsage(accessToken);
+```
+
+- `usage` includes `creditsRemaining` and `nextRefill`, plus `creditsUsed` for the current period and `plan` when available. `nextRefill` is either `null` or `{ at, credits }`, where `credits` is the balance the workspace will reset to. On failure, `usage` is `null`. [Context.dev usage and logs](https://docs.context.dev/optimization/usage-and-logs#check-credits-and-usage-history)
+- `needsConsent` is `true` on HTTP 401 or 403. A 401 can mean the token expired or the connection ended. A 403 can mean the token lacks `logs:read`. The flag is `false` on success and other failures. [Context.dev OAuth API responses](https://docs.context.dev/oauth-apps/reference#api-responses)
+
+## Configuration
+
+| Option | Description |
+| --- | --- |
+| `clientId` | Required OAuth client ID from your Context.dev Server app. |
+| `clientSecret` | Required OAuth client secret. Keep it on the server. |
+| `scopes` | Optional permissions. Set each scope you need to `true`. The plugin always requests `profile`. |
+| `mapProfileToUser` | Optional Better Auth callback for mapping the Context.dev profile to your user model. |
+| `onOAuthContext` | Optional callback that receives `{ profile, organizationId }` after profile validation. `organizationId` is `null` when absent. The callback runs during OAuth, before Better Auth finishes sign-in or linking. |
+
+For sign-in alone, omit `scopes`. Enable `data:execute` for data API calls and `logs:read` for usage. The `scopes` option also accepts `monitors:read`, `monitors:write`, `batches:read`, `batches:write`, `access_policies:read`, and `access_policies:write`. [Context.dev OAuth scopes](https://docs.context.dev/oauth-apps/reference#scopes)
+
+If you already use `genericOAuth()`, add `contextDevOAuthConfig(options)` to its `config` array. The provider ID is `"context-dev"`, exported as `contextDevOAuthProviderId`.
 
 ## Known limitations
 

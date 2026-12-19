@@ -12,6 +12,13 @@ import {
 
 const credentials = { clientId: "client", clientSecret: "secret" };
 
+it("resolves the package root and rejects the former server subpath", () => {
+  expect(import.meta.resolve("@evensurface/better-auth-context-dev")).toMatch(/\/dist\/index\.js$/);
+  expect(() => import.meta.resolve("@evensurface/better-auth-context-dev/server")).toThrow(
+    expect.objectContaining({ code: "ERR_PACKAGE_PATH_NOT_EXPORTED" }),
+  );
+});
+
 describe("Context.dev OAuth configuration", () => {
   it("registers the public provider ID through Better Auth's Generic OAuth plugin", () => {
     const plugin = contextDevOAuth(credentials);
