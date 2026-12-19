@@ -36,4 +36,4 @@ Vitest discovers `tests/**/*.test.ts`. Name tests after observable behavior and 
 
 ## Commit & Pull Request Guidelines
 
-Only when preparing a commit, follow [`docs/git-convention.md`](docs/git-convention.md); do not load or apply it for unrelated work. Publishable changes require `pnpm changeset`. PRs should explain what changed and why, link relevant issues, list verification commands, and call out API changes, risks, or follow-ups. Screenshots are only needed for user-visible documentation or UI changes.
+Only when preparing a commit, follow [`./git-convention.md`](docs/git-convention.md); do not load or apply it for unrelated work. Publishable changes require `pnpm changeset`. PRs should explain what changed and why, link relevant issues, list verification commands, and call out API changes, risks, or follow-ups. Screenshots are only needed for user-visible documentation or UI changes.
