@@ -2,13 +2,17 @@
 
 ## Project Overview
 
-This repository is a reusable starter for Better Auth plugin packages, not a standalone application. It provides server and client entry points plus shared build, test, validation, and release tooling. Customize plugin behavior, configuration, schemas, and endpoints without weakening the foundation.
+This repository contains `@evensurface/better-auth-context-dev`, a Better Auth integration for Context.dev. Its primary goal is to let applications make API calls through the official Context.dev SDK using credits from a workspace the user authorizes. The integration is intended to support signing in with Context.dev and linking a Context.dev account to an existing application account.
 
-Follow Better Auth's native plugin APIs and conventions. Keep the starter lightweight, type-safe, and compatible with database adapters and npm package exports. Separate server behavior, client integration, and shared utilities. Avoid plugin-specific business logic in reusable infrastructure, unnecessary abstractions or dependencies, and compatibility layers for authentication providers other than Better Auth.
+Follow Better Auth's native plugin APIs and conventions. Keep the plugin lightweight, type-safe, and compatible with database adapters and npm package exports. Separate server behavior, client integration, and shared utilities. Avoid plugin-specific business logic in reusable infrastructure, unnecessary abstractions or dependencies, and compatibility layers for authentication providers other than Better Auth.
+
+- [Context.dev OAuth apps](https://docs.context.dev/oauth-apps)
+- [Context.dev OAuth reference](https://docs.context.dev/oauth-apps/reference)
+- [Better Auth Generic OAuth](https://better-auth.com/docs/plugins/generic-oauth)
 
 ## Project Structure & Module Organization
 
-Source lives in `src/`. Assemble the public API in `src/index.ts`; keep entry points in `src/server.ts` and `src/client.ts`, shared code beside them, and HTTP endpoints in `src/routes/`. Tests live in `tests/`. Never hand-edit generated `dist/` output. Release metadata belongs in `.changeset/`, CI in `.github/`, and contributor notes in `docs/`.
+Source lives in `src/`. Assemble the public API in `src/index.ts`, keep the server entry point in `src/server.ts`, and put shared code beside it. Tests live in `tests/`. Never hand-edit generated `dist/` output. Release metadata belongs in `.changeset/`, CI in `.github/`, and contributor notes in `docs/`.
 
 ## Build, Test, and Development Commands
 
@@ -24,7 +28,7 @@ Use Node.js 22.18.0 or newer and the pnpm version pinned in `package.json`.
 
 ## Coding Style & Naming Conventions
 
-Write strict TypeScript using ESM and NodeNext resolution. Retain `.js` extensions in relative imports of TypeScript source. Biome enforces two-space indentation, double quotes, organized imports, and 100-character lines. Use `camelCase` for values, `PascalCase` for types, and `UPPER_SNAKE_CASE` for public error constants. Keep exports explicit in `src/index.ts`.
+Write strict TypeScript using ESM and Bundler resolution. Use extensionless relative imports that point to specific source files, such as `./server` or `../src/index`. Omit `.js` extensions and directory imports in TypeScript source and tests. Biome enforces two-space indentation, double quotes, organized imports, and 100-character lines. Use `camelCase` for values, `PascalCase` for types, and `UPPER_SNAKE_CASE` for public error constants. Keep exports explicit in `src/index.ts`.
 
 ## Testing Guidelines
 
