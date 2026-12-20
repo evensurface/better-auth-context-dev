@@ -1,5 +1,5 @@
 <p align="center">
-  <img alt="Cherry blossom tree rendered in ASCII art" src="./cherry-blossom-ascii-large.png" />
+  <img alt="Cherry blossom tree rendered in ASCII art" src="https://raw.githubusercontent.com/evensurface/better-auth-context-dev/refs/heads/main/cherry-blossom-ascii-large.png" />
 </p>
 
 # Better Auth Context.dev
