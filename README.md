@@ -15,7 +15,9 @@ await authClient.signIn.social({
 
 ## Installation
 
-Requires Node.js 22.18.0 or later. Once the package is published, install it alongside your existing Better Auth setup.
+Run `node -v` to check your Node.js version. You need `v22.18.0` or newer.
+
+Once the package is published, install it alongside your existing Better Auth setup.
 
 ```sh
 pnpm add @evensurface/better-auth-context-dev
@@ -50,7 +52,13 @@ export const auth = betterAuth({
 });
 ```
 
-On Better Auth 1.6.23 or later in the 1.6 series, use `/api/auth/oauth2/callback/context-dev` and the 1.6 client flow. [Better Auth 1.6 Generic OAuth](https://better-auth.com/docs/1.6/plugins/generic-oauth)
+### Use this plugin with Better Auth 1.6
+
+On Better Auth `1.6.23` or a newer `1.6.x` release, use the same `contextDevOAuth()` server setup shown above. Better Auth 1.6 connects to Context.dev through its Generic OAuth API. [Better Auth 1.7 upgrade guide](https://better-auth.com/docs/guides/1-7-upgrade-guide#generic-oauth-is-rebuilt-on-the-social-provider-path)
+
+- Register `/api/auth/oauth2/callback/context-dev` in Context.dev using your app's origin and auth base path.
+- Add Better Auth's built-in `genericOAuthClient()` from `better-auth/client/plugins` to the `plugins` array in `createAuthClient()`.
+- Use `authClient.signIn.oauth2()` to sign in and `authClient.oauth2.link()` to link an account. Pass `providerId: "context-dev"` and a `callbackURL` to either call. [Better Auth 1.6 Generic OAuth](https://better-auth.com/docs/1.6/plugins/generic-oauth)
 
 ## Link a Context.dev account
 
