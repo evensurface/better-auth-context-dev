@@ -1,6 +1,6 @@
 {
   "name": "@evensurface/better-auth-context-dev",
-  "version": "0.0.2",
+  "version": "0.0.3",
   "description": "A Better Auth integration for Context.dev sign-in, account linking, and API access using authorized workspace credits.",
   "keywords": [
     "better-auth",

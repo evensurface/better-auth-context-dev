@@ -1,5 +1,11 @@
 # @evensurface/better-auth-context-dev
 
+## 0.0.3
+
+### Patch Changes
+
+- Use a public image URL so the README banner can load on npm.
+
 ## 0.0.2
 
 ### Patch Changes
