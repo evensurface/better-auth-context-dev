@@ -17,7 +17,7 @@ await authClient.signIn.social({
 
 Run `node -v` to check your Node.js version. You need `v22.18.0` or newer.
 
-Once the package is published, install it alongside your existing Better Auth setup.
+Install the package in your Better Auth app.
 
 ```sh
 pnpm add @evensurface/better-auth-context-dev

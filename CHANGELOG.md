@@ -1,5 +1,11 @@
 # @evensurface/better-auth-context-dev
 
+## 0.0.2
+
+### Patch Changes
+
+- Clarify how to check the Node.js version and configure Context.dev sign-in and account linking with Better Auth 1.6.
+
 ## 0.0.1
 
 ### Patch Changes
