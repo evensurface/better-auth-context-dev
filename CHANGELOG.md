@@ -1,5 +1,11 @@
 # @evensurface/better-auth-context-dev
 
+## 0.0.4
+
+### Patch Changes
+
+- Remove local checkout instructions from the README now that the package is published on npm.
+
 ## 0.0.3
 
 ### Patch Changes
