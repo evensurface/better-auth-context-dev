@@ -111,13 +111,13 @@ const { usage, needsConsent } = await getContextDevWorkspaceUsage(accessToken);
 
 ## Configuration
 
-| Option | Description |
-| --- | --- |
-| `clientId` | Required OAuth client ID from your Context.dev Server app. |
-| `clientSecret` | Required OAuth client secret. Keep it on the server. |
-| `scopes` | Optional permissions. Set each scope you need to `true`. The plugin always requests `profile`. |
-| `mapProfileToUser` | Optional Better Auth callback for mapping the Context.dev profile to your user model. |
-| `onOAuthContext` | Optional callback that receives `{ profile, organizationId }` after profile validation. `organizationId` is `null` when absent. The callback runs during OAuth, before Better Auth finishes sign-in or linking. |
+| Option             | Description                                                                                                                                                                                                     |
+| ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `clientId`         | Required OAuth client ID from your Context.dev Server app.                                                                                                                                                      |
+| `clientSecret`     | Required OAuth client secret. Keep it on the server.                                                                                                                                                            |
+| `scopes`           | Optional permissions. Set each scope you need to `true`. The plugin always requests `profile`.                                                                                                                  |
+| `mapProfileToUser` | Optional Better Auth callback for mapping the Context.dev profile to your user model.                                                                                                                           |
+| `onOAuthContext`   | Optional callback that receives `{ profile, organizationId }` after profile validation. `organizationId` is `null` when absent. The callback runs during OAuth, before Better Auth finishes sign-in or linking. |
 
 For sign-in alone, omit `scopes`. Enable `data:execute` for data API calls and `logs:read` for usage. The `scopes` option also accepts `monitors:read`, `monitors:write`, `batches:read`, `batches:write`, `access_policies:read`, and `access_policies:write`. [Context.dev OAuth scopes](https://docs.context.dev/oauth-apps/reference#scopes)
 
