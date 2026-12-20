@@ -25,8 +25,6 @@ pnpm add @evensurface/better-auth-context-dev
 
 The examples use Better Auth 1.7. Keep `better-auth` and `@better-auth/core` on matching versions.
 
-To try the plugin from a local checkout, run `pnpm install --frozen-lockfile` and `pnpm build` in this repository, then add the checkout from your app with `pnpm add /path/to/better-auth-context-dev`.
-
 ## Setup
 
 Create a Context.dev **Server app** and register its exact OAuth redirect URL. With the default Better Auth base path, that’s `https://app.example.com/api/auth/callback/context-dev`. Use your app’s origin and auth base path. [Context.dev OAuth app registration](https://docs.context.dev/oauth-apps#register-an-app)
