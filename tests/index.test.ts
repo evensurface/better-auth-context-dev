@@ -1,4 +1,5 @@
 import type { betterAuth } from "better-auth";
+import type { betterAuth as betterAuth16 } from "better-auth-1-6";
 import { afterEach, describe, expect, expectTypeOf, it, vi } from "vitest";
 import {
   type ContextDevAuthApi,
@@ -73,6 +74,7 @@ describe("Context.dev OAuth configuration", () => {
 
 it("uses the linked Context.dev account's Better Auth ID to retrieve its token", async () => {
   expectTypeOf<ReturnType<typeof betterAuth>["api"]>().toExtend<ContextDevAuthApi>();
+  expectTypeOf<ReturnType<typeof betterAuth16>["api"]>().toExtend<ContextDevAuthApi>();
   const headers = new Headers();
   const auth = {
     listUserAccounts: vi.fn().mockResolvedValue([

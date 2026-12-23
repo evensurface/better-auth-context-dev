@@ -50,6 +50,12 @@ export const auth = betterAuth({
 });
 ```
 
+### Encrypt stored OAuth tokens
+
+To encrypt access and refresh tokens at rest, set `account: { encryptOAuthTokens: true }` in your app’s `betterAuth()` options. This applies to all OAuth providers and defaults to `false` in [Better Auth 1.6](https://better-auth.com/docs/1.6/reference/options#encryptoauthtokens) and [1.7](https://better-auth.com/docs/reference/options#encryptoauthtokens).
+
+Keep your Better Auth secret secure and consistent across servers. Better Auth handles encryption, decryption, and refresh. `getContextDevOAuthAccessToken` still returns a usable token on the server. Enabling the option alone does not rewrite existing account rows.
+
 ### Use this plugin with Better Auth 1.6
 
 On Better Auth `1.6.23` or a newer `1.6.x` release, use the same `contextDevOAuth()` server setup shown above. Better Auth 1.6 connects to Context.dev through its Generic OAuth API. [Better Auth 1.7 upgrade guide](https://better-auth.com/docs/guides/1-7-upgrade-guide#generic-oauth-is-rebuilt-on-the-social-provider-path)
