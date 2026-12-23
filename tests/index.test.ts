@@ -3,6 +3,8 @@ import { afterEach, describe, expect, expectTypeOf, it, vi } from "vitest";
 import {
   type ContextDevAuthApi,
   type ContextDevOAuthContext,
+  type ContextDevWorkspaceUsage,
+  type ContextDevWorkspaceUsageResult,
   contextDevOAuth,
   contextDevOAuthConfig,
   contextDevOAuthProviderId,
@@ -129,6 +131,17 @@ it("does not retry a failed token refresh with the legacy selector", async () =>
 describe("Context.dev workspace usage", () => {
   afterEach(() => vi.unstubAllGlobals());
 
+  it("narrows the public result by error and preserves the previous return type", () => {
+    type Result = Awaited<ReturnType<typeof getContextDevWorkspaceUsage>>;
+    expectTypeOf<Result>().toEqualTypeOf<ContextDevWorkspaceUsageResult>();
+    expectTypeOf<Result>().toExtend<{
+      usage: ContextDevWorkspaceUsage | null;
+      needsConsent: boolean;
+    }>();
+    expectTypeOf<Extract<Result, { usage: null }>["error"]>().toBeString();
+    expectTypeOf<Extract<Result, { needsConsent: true }>["status"]>().toEqualTypeOf<403>();
+  });
+
   it("maps valid usage fields and preserves zero values", async () => {
     const nextRefill = { at: "2027-01-01T00:00:00Z", credits: 1000 };
     vi.stubGlobal(
@@ -168,12 +181,74 @@ describe("Context.dev workspace usage", () => {
     });
   });
 
-  it.each([401, 403])("reports that consent is needed on HTTP %i", async (status) => {
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(null, { status })));
+  it.each([
+    [401, "AUTHENTICATION_REQUIRED", false],
+    [402, "INSUFFICIENT_CREDITS", false],
+    [403, "INSUFFICIENT_PERMISSIONS", true],
+    [429, "RATE_LIMITED", false],
+    [500, "PROVIDER_ERROR", false],
+    [503, "PROVIDER_ERROR", false],
+    [404, "HTTP_ERROR", false],
+  ] as const)(
+    "classifies HTTP %i without returning provider details",
+    async (status, error, needsConsent) => {
+      const response = new Response("private provider message", { status });
+      const fetch = vi.fn().mockResolvedValue(response);
+      vi.stubGlobal("fetch", fetch);
 
-    await expect(getContextDevWorkspaceUsage("token")).resolves.toEqual({
+      await expect(getContextDevWorkspaceUsage("secret-token")).resolves.toStrictEqual({
+        usage: null,
+        needsConsent,
+        error,
+        status,
+      });
+      expect(response.bodyUsed).toBe(false);
+      expect(fetch).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it.each([
+    "private invalid JSON",
+    "null",
+    "[]",
+    "{}",
+    '{"credits_remaining":"0"}',
+    '{"credits_remaining":1e999}',
+  ])("rejects a malformed usage response (%s)", async (body) => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(body)));
+    await expect(getContextDevWorkspaceUsage("token")).resolves.toStrictEqual({
       usage: null,
-      needsConsent: true,
+      needsConsent: false,
+      error: "INVALID_RESPONSE",
+      status: 200,
+    });
+  });
+
+  it.each([
+    ["NETWORK_ERROR", new TypeError("private network details")],
+    ["TIMEOUT", new DOMException("private timeout details", "TimeoutError")],
+  ] as const)(
+    "classifies a rejected request as %s without exposing the cause",
+    async (error, cause) => {
+      vi.stubGlobal("fetch", vi.fn().mockRejectedValue(cause));
+      await expect(getContextDevWorkspaceUsage("token")).resolves.toStrictEqual({
+        usage: null,
+        needsConsent: false,
+        error,
+        status: null,
+      });
+    },
+  );
+
+  it("preserves the HTTP status if the request times out while reading the body", async () => {
+    const response = new Response();
+    vi.spyOn(response, "json").mockRejectedValue(new DOMException("aborted", "AbortError"));
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(response));
+    await expect(getContextDevWorkspaceUsage("token")).resolves.toStrictEqual({
+      usage: null,
+      needsConsent: false,
+      error: "TIMEOUT",
+      status: 200,
     });
   });
 });

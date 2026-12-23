@@ -109,11 +109,26 @@ Request `logs:read` and call `getContextDevWorkspaceUsage` with a token from the
 ```ts
 import { getContextDevWorkspaceUsage } from "@evensurface/better-auth-context-dev";
 
-const { usage, needsConsent } = await getContextDevWorkspaceUsage(accessToken);
+const { usage, needsConsent, error, status } = await getContextDevWorkspaceUsage(accessToken);
 ```
 
-- `usage` includes `creditsRemaining` and `nextRefill`, plus `creditsUsed` for the current period and `plan` when available. `nextRefill` is either `null` or `{ at, credits }`, where `credits` is the balance the workspace will reset to. On failure, `usage` is `null`. [Context.dev usage and logs](https://docs.context.dev/optimization/usage-and-logs#check-credits-and-usage-history)
-- `needsConsent` is `true` on HTTP 401 or 403. A 401 can mean the token expired or the connection ended. A 403 can mean the token lacks `logs:read`. The flag is `false` on success and other failures. [Context.dev OAuth API responses](https://docs.context.dev/oauth-apps/reference#api-responses)
+On success, `usage` includes `creditsRemaining` and `nextRefill`, plus `creditsUsed` for the current period and `plan` when available. `nextRefill` is either `null` or `{ at, credits }`, where `credits` is the balance the workspace will reset to. The result omits `error` and `status`. [Context.dev usage and logs](https://docs.context.dev/optimization/usage-and-logs#check-credits-and-usage-history)
+
+On failure, `usage` is `null`. The exported `ContextDevWorkspaceUsageResult` type lets you switch on `error`. The `status` field holds the HTTP status or `null` if no response arrived. The usage helper never refreshes or retries a token. [Context.dev OAuth API responses](https://docs.context.dev/oauth-apps/reference#api-responses)
+
+**HTTP 401 now returns `needsConsent: false`.** If you previously checked `needsConsent` for both 401 and 403, handle `AUTHENTICATION_REQUIRED` separately to recover access. Only HTTP 403 sets `needsConsent` to `true`.
+
+| `error`                    | When it happens                                           | What to do                                                             |
+| -------------------------- | --------------------------------------------------------- | ---------------------------------------------------------------------- |
+| `AUTHENTICATION_REQUIRED`  | 401                                                       | Obtain a fresh token through Better Auth or ask the user to reconnect. |
+| `INSUFFICIENT_CREDITS`     | 402                                                       | Check the workspace credit balance.                                    |
+| `INSUFFICIENT_PERMISSIONS` | 403                                                       | Check `logs:read` and request consent if missing.                      |
+| `RATE_LIMITED`             | 429                                                       | Back off before retrying.                                              |
+| `PROVIDER_ERROR`           | 5xx                                                       | Retry later.                                                           |
+| `HTTP_ERROR`               | Other unsuccessful HTTP response                          | Inspect `status`.                                                      |
+| `NETWORK_ERROR`            | Request or response stream failed                         | Check connectivity.                                                    |
+| `TIMEOUT`                  | The three-second deadline elapsed                         | Retry later.                                                           |
+| `INVALID_RESPONSE`         | Invalid JSON or missing or nonnumeric `credits_remaining` | Treat the balance as unavailable.                                      |
 
 ## Configuration
 

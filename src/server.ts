@@ -1,5 +1,9 @@
 import { contextDevOAuthProviderId } from "./oauth";
-import type { ContextDevAuthApi, ContextDevWorkspaceUsage } from "./types";
+import type {
+  ContextDevAuthApi,
+  ContextDevWorkspaceUsage,
+  ContextDevWorkspaceUsageResult,
+} from "./types";
 
 export async function getContextDevOAuthAccessToken(
   auth: ContextDevAuthApi,
@@ -41,21 +45,40 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 export async function getContextDevWorkspaceUsage(
   accessToken: string,
-): Promise<{ usage: ContextDevWorkspaceUsage | null; needsConsent: boolean }> {
+): Promise<ContextDevWorkspaceUsageResult> {
+  const signal = AbortSignal.timeout(3000);
+  let status: number | null = null;
   try {
     const response = await fetch("https://api.context.dev/v1/org/usage", {
       headers: { Authorization: `Bearer ${accessToken}` },
       cache: "no-store",
       redirect: "error",
-      signal: AbortSignal.timeout(3000),
+      signal,
     });
+    status = response.status;
     if (!response.ok) {
-      return { usage: null, needsConsent: response.status === 401 || response.status === 403 };
+      switch (status) {
+        case 401:
+          return { usage: null, needsConsent: false, error: "AUTHENTICATION_REQUIRED", status };
+        case 402:
+          return { usage: null, needsConsent: false, error: "INSUFFICIENT_CREDITS", status };
+        case 403:
+          return { usage: null, needsConsent: true, error: "INSUFFICIENT_PERMISSIONS", status };
+        case 429:
+          return { usage: null, needsConsent: false, error: "RATE_LIMITED", status };
+        default:
+          return {
+            usage: null,
+            needsConsent: false,
+            error: status >= 500 && status < 600 ? "PROVIDER_ERROR" : "HTTP_ERROR",
+            status,
+          };
+      }
     }
 
     const payload: unknown = await response.json();
-    if (!isRecord(payload) || typeof payload.credits_remaining !== "number") {
-      return { usage: null, needsConsent: false };
+    if (!isRecord(payload) || !isFiniteNumber(payload.credits_remaining)) {
+      return { usage: null, needsConsent: false, error: "INVALID_RESPONSE", status };
     }
 
     const { period, next_refill: nextRefill, plan } = payload;
@@ -63,13 +86,13 @@ export async function getContextDevWorkspaceUsage(
       creditsRemaining: payload.credits_remaining,
       nextRefill: null,
     };
-    if (isRecord(period) && typeof period.credits_used === "number") {
+    if (isRecord(period) && isFiniteNumber(period.credits_used)) {
       usage.creditsUsed = period.credits_used;
     }
     if (
       isRecord(nextRefill) &&
       typeof nextRefill.at === "string" &&
-      typeof nextRefill.credits === "number"
+      isFiniteNumber(nextRefill.credits)
     ) {
       usage.nextRefill = { at: nextRefill.at, credits: nextRefill.credits };
     }
@@ -78,7 +101,22 @@ export async function getContextDevWorkspaceUsage(
     }
 
     return { usage, needsConsent: false };
-  } catch {
-    return { usage: null, needsConsent: false };
+  } catch (error) {
+    if (status !== null && error instanceof SyntaxError) {
+      return { usage: null, needsConsent: false, error: "INVALID_RESPONSE", status };
+    }
+    const timedOut =
+      signal.aborted ||
+      (isRecord(error) && (error.name === "TimeoutError" || error.name === "AbortError"));
+    return {
+      usage: null,
+      needsConsent: false,
+      error: timedOut ? "TIMEOUT" : "NETWORK_ERROR",
+      status,
+    };
   }
+}
+
+function isFiniteNumber(value: unknown): value is number {
+  return typeof value === "number" && Number.isFinite(value);
 }

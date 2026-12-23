@@ -20,6 +20,23 @@ export type ContextDevWorkspaceUsage = {
   plan?: string;
 };
 
+export type ContextDevWorkspaceUsageResult =
+  | { usage: ContextDevWorkspaceUsage; needsConsent: false; error?: never; status?: never }
+  | { usage: null; needsConsent: true; error: "INSUFFICIENT_PERMISSIONS"; status: 403 }
+  | {
+      usage: null;
+      needsConsent: false;
+      error:
+        | "AUTHENTICATION_REQUIRED"
+        | "INSUFFICIENT_CREDITS"
+        | "RATE_LIMITED"
+        | "PROVIDER_ERROR"
+        | "HTTP_ERROR"
+        | "INVALID_RESPONSE";
+      status: number;
+    }
+  | { usage: null; needsConsent: false; error: "NETWORK_ERROR" | "TIMEOUT"; status: number | null };
+
 export type ContextDevOAuthProfile = {
   id: string;
   email: string;

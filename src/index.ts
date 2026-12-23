@@ -7,4 +7,5 @@ export type {
   ContextDevOAuthProfile,
   ContextDevOAuthScope,
   ContextDevWorkspaceUsage,
+  ContextDevWorkspaceUsageResult,
 } from "./types";
