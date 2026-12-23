@@ -106,7 +106,49 @@ export async function scrapeExample(request: Request) {
 }
 ```
 
-The token helper uses the first linked Context.dev account. It returns `null` if there’s no linked account or token retrieval fails. Errors from listing accounts, such as a missing session, are thrown. Keep tokens on the server.
+Both token helpers use the first linked Context.dev account. Keep access tokens on the server. The existing `getContextDevOAuthAccessToken` returns `null` if there’s no linked account, token retrieval fails, or the token is missing. Errors from listing accounts, such as a missing session, still throw.
+
+### Handle token retrieval errors
+
+Use `getContextDevOAuthAccessTokenResult` when your app needs to decide whether to prompt for sign-in, offer account linking, or report a token problem.
+
+```ts
+import { getContextDevOAuthAccessTokenResult } from "@evensurface/better-auth-context-dev";
+import ContextDev from "context.dev";
+import { auth } from "./auth";
+
+export async function scrapeExample(request: Request) {
+  const result = await getContextDevOAuthAccessTokenResult(auth.api, request.headers);
+  if (result.accessToken === null) {
+    switch (result.error) {
+      case "AUTHENTICATION_REQUIRED":
+        return new Response("Sign in first.", { status: 401 });
+      case "ACCOUNT_NOT_LINKED":
+        return new Response("Link your Context.dev account.", { status: 409 });
+      default:
+        return new Response("Context.dev access is unavailable.", { status: 502 });
+    }
+  }
+
+  const client = new ContextDev({ apiKey: result.accessToken });
+  return Response.json(await client.web.scrape({ url: "https://example.com" }));
+}
+```
+
+The exported `ContextDevOAuthAccessTokenResult` contains only `accessToken` on success. On failure, `accessToken` is `null`, `error` is one of the codes below, and `status` is Better Auth’s HTTP error status when available or `null` otherwise. The result omits raw errors, provider responses, and refresh tokens.
+
+| `error`                      | When it happens                                                                                   |
+| ---------------------------- | ------------------------------------------------------------------------------------------------- |
+| `AUTHENTICATION_REQUIRED`    | Better Auth requires a session while listing accounts or fetching the token.                      |
+| `ACCOUNT_NOT_LINKED`         | The signed-in user’s account list has no Context.dev account.                                     |
+| `ACCOUNT_NOT_FOUND`          | Better Auth couldn’t find the account selected from the list.                                     |
+| `PROVIDER_NOT_SUPPORTED`     | Better Auth couldn’t resolve the configured provider.                                             |
+| `VALIDATION_ERROR`           | Better Auth rejected the selector and the 1.6 fallback was unavailable or also failed validation. |
+| `FAILED_TO_GET_ACCESS_TOKEN` | Better Auth couldn’t retrieve or refresh the token.                                               |
+| `MISSING_ACCESS_TOKEN`       | Better Auth returned successfully with an absent or empty token.                                  |
+| `UNEXPECTED_ERROR`           | Another error occurred while listing accounts or fetching the token.                              |
+
+Better Auth manages refresh and revocation. A retrieval failure alone doesn’t establish that the connection expired or was revoked. The helpers try the Better Auth 1.6 selector only after a validation error and never retry a failed refresh.
 
 ## Read workspace usage
 

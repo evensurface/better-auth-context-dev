@@ -2,7 +2,11 @@ import { betterAuth } from "better-auth";
 import { memoryAdapter } from "better-auth/adapters/memory";
 import { symmetricDecrypt } from "better-auth/crypto";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { contextDevOAuth, getContextDevOAuthAccessToken } from "../src/index";
+import {
+  contextDevOAuth,
+  getContextDevOAuthAccessToken,
+  getContextDevOAuthAccessTokenResult,
+} from "../src/index";
 
 const origin = "http://localhost:3000";
 const secret = "better-auth-context-dev-integration-test-secret";
@@ -114,9 +118,9 @@ function setup(callbackURL: string, encryptOAuthTokens: boolean) {
     expect(tokenRequest).toHaveBeenCalledTimes(1);
 
     vi.setSystemTime(Date.now() + 2 * 60 * 60 * 1000);
-    await expect(getContextDevOAuthAccessToken(auth.api, headers)).resolves.toBe(
-      "refreshed-workspace-token",
-    );
+    await expect(getContextDevOAuthAccessTokenResult(auth.api, headers)).resolves.toStrictEqual({
+      accessToken: "refreshed-workspace-token",
+    });
     await expectStoredTokens("refreshed-workspace-token", "rotated-workspace-refresh-token");
     await expect(getContextDevOAuthAccessToken(auth.api, headers)).resolves.toBe(
       "refreshed-workspace-token",
@@ -124,7 +128,7 @@ function setup(callbackURL: string, encryptOAuthTokens: boolean) {
     expect(tokenRequest).toHaveBeenCalledTimes(2);
   }
 
-  return { auth, post, finishOAuth, verifyTokenLifecycle };
+  return { auth, post, finishOAuth, verifyTokenLifecycle, tokenRequest };
 }
 
 function responseCookies(response: Response) {
@@ -146,6 +150,37 @@ export function testOAuthFlows(version: "1.6" | "1.7") {
     ...(legacy ? { providerId: "context-dev" } : { provider: "context-dev" }),
     callbackURL: `${origin}/dashboard`,
   };
+
+  it(`reports a missing Better Auth ${version} session`, async () => {
+    const { auth } = setup(callbackURL, false);
+    await expect(
+      getContextDevOAuthAccessTokenResult(auth.api, new Headers()),
+    ).resolves.toStrictEqual({
+      accessToken: null,
+      error: "AUTHENTICATION_REQUIRED",
+      status: 401,
+    });
+  });
+
+  it(`reports a failed Better Auth ${version} refresh after one provider request`, async () => {
+    const { auth, post, finishOAuth, tokenRequest } = setup(callbackURL, false);
+    const start = await post(legacy ? "/sign-in/oauth2" : "/sign-in/social", options);
+    const callback = await finishOAuth(start);
+    const headers = new Headers({ cookie: responseCookies(callback) });
+    vi.setSystemTime(Date.now() + 2 * 60 * 60 * 1000);
+    tokenRequest
+      .mockClear()
+      .mockResolvedValue(
+        Response.json({ error: "invalid_grant", error_description: "private" }, { status: 400 }),
+      );
+
+    await expect(getContextDevOAuthAccessTokenResult(auth.api, headers)).resolves.toStrictEqual({
+      accessToken: null,
+      error: "FAILED_TO_GET_ACCESS_TOKEN",
+      status: 400,
+    });
+    expect(tokenRequest).toHaveBeenCalledTimes(1);
+  });
 
   describe.each([false, true])(`Better Auth ${version} with encryptOAuthTokens=%s`, (encrypted) => {
     it("signs in, retrieves the authorized workspace token and refreshes it", async () => {
@@ -171,6 +206,11 @@ export function testOAuthFlows(version: "1.6" | "1.7") {
       const headers = new Headers({ cookie });
       const originalSession = await auth.api.getSession({ headers });
       expect(originalSession?.user.email).toBe(profile.email);
+      await expect(getContextDevOAuthAccessTokenResult(auth.api, headers)).resolves.toStrictEqual({
+        accessToken: null,
+        error: "ACCOUNT_NOT_LINKED",
+        status: null,
+      });
 
       const start = await post(legacy ? "/oauth2/link" : "/link-social", options, cookie);
       await finishOAuth(start, cookie);

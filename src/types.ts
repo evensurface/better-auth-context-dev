@@ -13,6 +13,21 @@ export type ContextDevAuthApi = {
   }): Promise<{ accessToken?: string | null | undefined }>;
 };
 
+export type ContextDevOAuthAccessTokenResult =
+  | { accessToken: string; error?: never; status?: never }
+  | { accessToken: null; error: "ACCOUNT_NOT_LINKED" | "MISSING_ACCESS_TOKEN"; status: null }
+  | {
+      accessToken: null;
+      error:
+        | "AUTHENTICATION_REQUIRED"
+        | "ACCOUNT_NOT_FOUND"
+        | "PROVIDER_NOT_SUPPORTED"
+        | "VALIDATION_ERROR"
+        | "FAILED_TO_GET_ACCESS_TOKEN"
+        | "UNEXPECTED_ERROR";
+      status: number | null;
+    };
+
 export type ContextDevWorkspaceUsage = {
   creditsRemaining: number;
   creditsUsed?: number;

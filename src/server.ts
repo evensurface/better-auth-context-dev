@@ -1,6 +1,7 @@
 import { contextDevOAuthProviderId } from "./oauth";
 import type {
   ContextDevAuthApi,
+  ContextDevOAuthAccessTokenResult,
   ContextDevWorkspaceUsage,
   ContextDevWorkspaceUsageResult,
 } from "./types";
@@ -9,34 +10,78 @@ export async function getContextDevOAuthAccessToken(
   auth: ContextDevAuthApi,
   headers: Headers,
 ): Promise<string | null> {
+  // Preserve the original helper's rejection when listing accounts fails.
+  return (await retrieveAccessToken(auth, headers)).accessToken;
+}
+
+export async function getContextDevOAuthAccessTokenResult(
+  auth: ContextDevAuthApi,
+  headers: Headers,
+): Promise<ContextDevOAuthAccessTokenResult> {
+  return retrieveAccessToken(auth, headers).catch(tokenFailure);
+}
+
+async function retrieveAccessToken(
+  auth: ContextDevAuthApi,
+  headers: Headers,
+): Promise<ContextDevOAuthAccessTokenResult> {
   const accounts = await auth.listUserAccounts({ headers });
   const account = accounts.find(({ providerId }) => providerId === contextDevOAuthProviderId);
   if (!account) {
-    return null;
+    return { accessToken: null, error: "ACCOUNT_NOT_LINKED", status: null };
   }
 
   try {
-    const tokens = await auth.getAccessToken({ body: { accountId: account.id }, headers });
-    return tokens.accessToken || null;
-  } catch (error) {
-    // Better Auth 1.6 rejects a missing providerId before attempting a token refresh.
-    if (
-      !account.accountId ||
-      !isRecord(error) ||
-      !isRecord(error.body) ||
-      error.body.code !== "VALIDATION_ERROR"
-    ) {
-      return null;
+    let tokens: Awaited<ReturnType<ContextDevAuthApi["getAccessToken"]>>;
+    try {
+      tokens = await auth.getAccessToken({ body: { accountId: account.id }, headers });
+    } catch (error) {
+      // Better Auth 1.6 validates the required providerId before attempting a refresh.
+      if (!account.accountId || betterAuthCode(error) !== "VALIDATION_ERROR") {
+        throw error;
+      }
+      tokens = await auth.getAccessToken({
+        body: { providerId: account.providerId, accountId: account.accountId },
+        headers,
+      });
     }
+    const { accessToken } = tokens;
+    return typeof accessToken === "string" && accessToken
+      ? { accessToken }
+      : { accessToken: null, error: "MISSING_ACCESS_TOKEN", status: null };
+  } catch (error) {
+    return tokenFailure(error);
   }
+}
 
-  const tokens = await auth
-    .getAccessToken({
-      body: { providerId: account.providerId, accountId: account.accountId },
-      headers,
-    })
-    .catch(() => null);
-  return tokens?.accessToken || null;
+function betterAuthCode(error: unknown): unknown {
+  return isRecord(error) && isRecord(error.body) ? error.body.code : undefined;
+}
+
+function tokenFailure(error: unknown): ContextDevOAuthAccessTokenResult {
+  const code = betterAuthCode(error);
+  const value = isRecord(error) ? (error.statusCode ?? error.status) : undefined;
+  const status =
+    typeof value === "number" && Number.isInteger(value) && value >= 400 && value <= 599
+      ? value
+      : null;
+
+  switch (code) {
+    case "UNAUTHORIZED":
+    case "USER_ID_OR_SESSION_REQUIRED":
+      return { accessToken: null, error: "AUTHENTICATION_REQUIRED", status };
+    case "ACCOUNT_NOT_FOUND":
+    case "PROVIDER_NOT_SUPPORTED":
+    case "VALIDATION_ERROR":
+    case "FAILED_TO_GET_ACCESS_TOKEN":
+      return { accessToken: null, error: code, status };
+    default:
+      // getAccessToken can reject a missing session with a bare 401.
+      if (code === undefined && (status === 401 || value === "UNAUTHORIZED")) {
+        return { accessToken: null, error: "AUTHENTICATION_REQUIRED", status: 401 };
+      }
+      return { accessToken: null, error: "UNEXPECTED_ERROR", status };
+  }
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

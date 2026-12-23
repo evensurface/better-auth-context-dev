@@ -1,7 +1,12 @@
 export { contextDevOAuth, contextDevOAuthConfig, contextDevOAuthProviderId } from "./oauth";
-export { getContextDevOAuthAccessToken, getContextDevWorkspaceUsage } from "./server";
+export {
+  getContextDevOAuthAccessToken,
+  getContextDevOAuthAccessTokenResult,
+  getContextDevWorkspaceUsage,
+} from "./server";
 export type {
   ContextDevAuthApi,
+  ContextDevOAuthAccessTokenResult,
   ContextDevOAuthContext,
   ContextDevOAuthOptions,
   ContextDevOAuthProfile,

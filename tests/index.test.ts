@@ -3,6 +3,7 @@ import type { betterAuth as betterAuth16 } from "better-auth-1-6";
 import { afterEach, describe, expect, expectTypeOf, it, vi } from "vitest";
 import {
   type ContextDevAuthApi,
+  type ContextDevOAuthAccessTokenResult,
   type ContextDevOAuthContext,
   type ContextDevWorkspaceUsage,
   type ContextDevWorkspaceUsageResult,
@@ -10,6 +11,7 @@ import {
   contextDevOAuthConfig,
   contextDevOAuthProviderId,
   getContextDevOAuthAccessToken,
+  getContextDevOAuthAccessTokenResult,
   getContextDevWorkspaceUsage,
 } from "../src/index";
 
@@ -72,62 +74,203 @@ describe("Context.dev OAuth configuration", () => {
   });
 });
 
-it("uses the linked Context.dev account's Better Auth ID to retrieve its token", async () => {
-  expectTypeOf<ReturnType<typeof betterAuth>["api"]>().toExtend<ContextDevAuthApi>();
-  expectTypeOf<ReturnType<typeof betterAuth16>["api"]>().toExtend<ContextDevAuthApi>();
+describe("Context.dev OAuth access tokens", () => {
   const headers = new Headers();
-  const auth = {
-    listUserAccounts: vi.fn().mockResolvedValue([
-      { id: "other-account", providerId: "other" },
-      { id: "linked-account", providerId: "context-dev", accountId: "context-user" },
-    ]),
-    getAccessToken: vi.fn().mockResolvedValue({ accessToken: "context-token" }),
-  };
+  const linked = { id: "linked-account", providerId: "context-dev", accountId: "context-user" };
+  const other = { id: "other-account", providerId: "other" };
+  const validationError = { body: { code: "VALIDATION_ERROR" }, statusCode: 400 };
 
-  await expect(getContextDevOAuthAccessToken(auth, headers)).resolves.toBe("context-token");
-  expect(auth.getAccessToken).toHaveBeenCalledWith({
-    body: { accountId: "linked-account" },
-    headers,
+  function setup() {
+    return {
+      listUserAccounts: vi.fn<ContextDevAuthApi["listUserAccounts"]>().mockResolvedValue([linked]),
+      getAccessToken: vi.fn<ContextDevAuthApi["getAccessToken"]>(),
+    };
+  }
+
+  it("accepts both Better Auth APIs and narrows the public result by accessToken", () => {
+    expectTypeOf<ReturnType<typeof betterAuth>["api"]>().toExtend<ContextDevAuthApi>();
+    expectTypeOf<ReturnType<typeof betterAuth16>["api"]>().toExtend<ContextDevAuthApi>();
+    expectTypeOf(getContextDevOAuthAccessToken).returns.toEqualTypeOf<Promise<string | null>>();
+    type Result = Awaited<ReturnType<typeof getContextDevOAuthAccessTokenResult>>;
+    expectTypeOf<Result>().toEqualTypeOf<ContextDevOAuthAccessTokenResult>();
+    expectTypeOf<Extract<Result, { accessToken: string }>["error"]>().toBeUndefined();
+    expectTypeOf<Extract<Result, { accessToken: null }>["error"]>().toBeString();
   });
-});
 
-it("uses the provider-issued ID when Better Auth 1.6 requires a provider selector", async () => {
-  const headers = new Headers();
-  const auth = {
-    listUserAccounts: vi
-      .fn()
-      .mockResolvedValue([
-        { id: "linked-account", providerId: "context-dev", accountId: "context-user" },
-      ]),
-    getAccessToken: vi.fn(
-      async ({ body }: { headers: Headers; body: { providerId: string; accountId?: string } }) => {
-        if (!body.providerId) {
-          throw { body: { code: "VALIDATION_ERROR" } };
+  it("returns only the first linked Context.dev account's token using its Better Auth ID", async () => {
+    const auth = setup();
+    auth.listUserAccounts.mockResolvedValue([other, linked, { ...linked, id: "second" }]);
+    const tokens = { accessToken: "context-token", refreshToken: "private", idToken: "private" };
+    auth.getAccessToken.mockResolvedValue(tokens);
+
+    await expect(getContextDevOAuthAccessTokenResult(auth, headers)).resolves.toStrictEqual({
+      accessToken: "context-token",
+    });
+    expect(auth.listUserAccounts).toHaveBeenCalledWith({ headers });
+    expect(auth.getAccessToken.mock.calls).toEqual([[{ body: { accountId: linked.id }, headers }]]);
+    await expect(getContextDevOAuthAccessToken(auth, headers)).resolves.toBe("context-token");
+  });
+
+  it("skips token lookup when no Context.dev account is linked", async () => {
+    const auth = setup();
+    auth.listUserAccounts.mockResolvedValue([other]);
+
+    await expect(getContextDevOAuthAccessTokenResult(auth, headers)).resolves.toStrictEqual({
+      accessToken: null,
+      error: "ACCOUNT_NOT_LINKED",
+      status: null,
+    });
+    await expect(getContextDevOAuthAccessToken(auth, headers)).resolves.toBeNull();
+    expect(auth.getAccessToken).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [{ body: { code: "UNAUTHORIZED" }, statusCode: 401 }, "AUTHENTICATION_REQUIRED", 401],
+    [new Error("private database details"), "UNEXPECTED_ERROR", null],
+  ] as const)(
+    "reports %s from listing accounts and preserves the original rejection",
+    async (cause, error, status) => {
+      const auth = setup();
+      auth.listUserAccounts.mockRejectedValue(cause);
+
+      await expect(getContextDevOAuthAccessTokenResult(auth, headers)).resolves.toStrictEqual({
+        accessToken: null,
+        error,
+        status,
+      });
+      await expect(getContextDevOAuthAccessToken(auth, headers)).rejects.toBe(cause);
+      expect(auth.getAccessToken).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([{}, { accessToken: null }, { accessToken: "" }])(
+    "reports a missing token for %j without retrying",
+    async (tokens) => {
+      const auth = setup();
+      auth.getAccessToken.mockResolvedValue(tokens);
+
+      await expect(getContextDevOAuthAccessTokenResult(auth, headers)).resolves.toStrictEqual({
+        accessToken: null,
+        error: "MISSING_ACCESS_TOKEN",
+        status: null,
+      });
+      expect(auth.getAccessToken).toHaveBeenCalledTimes(1);
+      await expect(getContextDevOAuthAccessToken(auth, headers)).resolves.toBeNull();
+    },
+  );
+
+  it.each([
+    ["FAILED_TO_GET_ACCESS_TOKEN", "FAILED_TO_GET_ACCESS_TOKEN"],
+    ["PROVIDER_NOT_SUPPORTED", "PROVIDER_NOT_SUPPORTED"],
+    ["ACCOUNT_NOT_FOUND", "ACCOUNT_NOT_FOUND"],
+    ["USER_ID_OR_SESSION_REQUIRED", "AUTHENTICATION_REQUIRED"],
+    ["private-provider-code", "UNEXPECTED_ERROR"],
+  ])("handles %s without leaking details or retrying a failed refresh", async (code, error) => {
+    const auth = setup();
+    auth.getAccessToken.mockRejectedValue({
+      body: { code, message: "private response", refreshToken: "private" },
+      statusCode: 400,
+      headers: { authorization: "private" },
+    });
+
+    await expect(getContextDevOAuthAccessTokenResult(auth, headers)).resolves.toStrictEqual({
+      accessToken: null,
+      error,
+      status: 400,
+    });
+    expect(auth.getAccessToken).toHaveBeenCalledTimes(1);
+    await expect(getContextDevOAuthAccessToken(auth, headers)).resolves.toBeNull();
+    expect(auth.getAccessToken).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    [{ statusCode: 401 }, "AUTHENTICATION_REQUIRED", 401],
+    [new Error("private provider details"), "UNEXPECTED_ERROR", null],
+  ] as const)("handles token errors without a code (%s)", async (cause, error, status) => {
+    const auth = setup();
+    auth.getAccessToken.mockRejectedValue(cause);
+
+    await expect(getContextDevOAuthAccessTokenResult(auth, headers)).resolves.toStrictEqual({
+      accessToken: null,
+      error,
+      status,
+    });
+    expect(auth.getAccessToken).toHaveBeenCalledTimes(1);
+    await expect(getContextDevOAuthAccessToken(auth, headers)).resolves.toBeNull();
+  });
+
+  it.each(["synchronous", "asynchronous"])(
+    "uses the Better Auth 1.6 selector after a %s validation error",
+    async (timing) => {
+      const auth = setup();
+      auth.getAccessToken.mockImplementation(({ body }) => {
+        if ("providerId" in body) {
+          return Promise.resolve({ accessToken: "context-token" });
         }
-        return { accessToken: "context-token" };
-      },
-    ),
-  };
+        if (timing === "synchronous") {
+          throw validationError;
+        }
+        return Promise.reject(validationError);
+      });
+      const expectedCalls = [
+        [{ body: { accountId: linked.id }, headers }],
+        [{ body: { providerId: linked.providerId, accountId: linked.accountId }, headers }],
+      ];
 
-  await expect(getContextDevOAuthAccessToken(auth, headers)).resolves.toBe("context-token");
-  expect(auth.getAccessToken.mock.calls).toEqual([
-    [{ body: { accountId: "linked-account" }, headers }],
-    [{ body: { providerId: "context-dev", accountId: "context-user" }, headers }],
-  ]);
-});
+      await expect(getContextDevOAuthAccessToken(auth, headers)).resolves.toBe("context-token");
+      expect(auth.getAccessToken.mock.calls).toEqual(expectedCalls);
 
-it("does not retry a failed token refresh with the legacy selector", async () => {
-  const auth = {
-    listUserAccounts: vi
-      .fn()
-      .mockResolvedValue([
-        { id: "linked-account", providerId: "context-dev", accountId: "context-user" },
-      ]),
-    getAccessToken: vi.fn().mockRejectedValue({ body: { code: "FAILED_TO_GET_ACCESS_TOKEN" } }),
-  };
+      auth.getAccessToken.mockClear();
+      await expect(getContextDevOAuthAccessTokenResult(auth, headers)).resolves.toStrictEqual({
+        accessToken: "context-token",
+      });
+      expect(auth.getAccessToken.mock.calls).toEqual(expectedCalls);
+    },
+  );
 
-  await expect(getContextDevOAuthAccessToken(auth, new Headers())).resolves.toBeNull();
-  expect(auth.getAccessToken).toHaveBeenCalledTimes(1);
+  it("does not retry a synchronously thrown refresh failure", async () => {
+    const auth = setup();
+    auth.getAccessToken.mockImplementation(() => {
+      throw { body: { code: "FAILED_TO_GET_ACCESS_TOKEN" }, statusCode: 400 };
+    });
+
+    await expect(getContextDevOAuthAccessTokenResult(auth, headers)).resolves.toStrictEqual({
+      accessToken: null,
+      error: "FAILED_TO_GET_ACCESS_TOKEN",
+      status: 400,
+    });
+    expect(auth.getAccessToken).toHaveBeenCalledTimes(1);
+    await expect(getContextDevOAuthAccessToken(auth, headers)).resolves.toBeNull();
+    expect(auth.getAccessToken).toHaveBeenCalledTimes(2);
+  });
+
+  it("keeps the validation error when no provider-issued ID is available", async () => {
+    const auth = setup();
+    auth.listUserAccounts.mockResolvedValue([{ id: linked.id, providerId: linked.providerId }]);
+    auth.getAccessToken.mockRejectedValue(validationError);
+
+    await expect(getContextDevOAuthAccessTokenResult(auth, headers)).resolves.toStrictEqual({
+      accessToken: null,
+      error: "VALIDATION_ERROR",
+      status: 400,
+    });
+    expect(auth.getAccessToken).toHaveBeenCalledTimes(1);
+  });
+
+  it("reports the final error if the legacy selector fails", async () => {
+    const auth = setup();
+    auth.getAccessToken.mockRejectedValueOnce(validationError).mockRejectedValue({
+      body: { code: "FAILED_TO_GET_ACCESS_TOKEN" },
+      statusCode: 400,
+    });
+
+    await expect(getContextDevOAuthAccessTokenResult(auth, headers)).resolves.toStrictEqual({
+      accessToken: null,
+      error: "FAILED_TO_GET_ACCESS_TOKEN",
+      status: 400,
+    });
+    expect(auth.getAccessToken).toHaveBeenCalledTimes(2);
+  });
 });
 
 describe("Context.dev workspace usage", () => {
