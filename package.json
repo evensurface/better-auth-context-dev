@@ -1,14 +1,25 @@
 {
   "name": "@evensurface/better-auth-context-dev",
   "version": "0.0.5",
-  "description": "A Better Auth integration for Context.dev sign-in, account linking, and API access using authorized workspace credits.",
+  "description": "Better Auth plugin for Context.dev OAuth sign-in, account linking, and API access using credits from a workspace the user authorizes.",
   "keywords": [
     "better-auth",
+    "better-auth-plugin",
     "context.dev",
+    "context-dev",
     "oauth",
+    "oauth2",
     "account-linking",
     "workspace-credits"
   ],
+  "homepage": "https://github.com/evensurface/better-auth-context-dev#readme",
+  "bugs": {
+    "url": "https://github.com/evensurface/better-auth-context-dev/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/evensurface/better-auth-context-dev.git"
+  },
   "license": "MIT",
   "private": false,
   "type": "module",
@@ -44,8 +55,7 @@
     "better-auth": "^1.6.23"
   },
   "publishConfig": {
-    "access": "public",
-    "provenance": true
+    "access": "public"
   },
   "exports": {
     ".": {
