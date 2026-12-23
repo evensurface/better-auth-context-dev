@@ -7,6 +7,7 @@
 - 955d525: Document and verify Better Auth's opt-in OAuth token encryption for sign-in, account linking, and refresh on 1.6 and 1.7.
 - cef268d: Return typed workspace usage failures with an HTTP status when available. HTTP 401 now returns `AUTHENTICATION_REQUIRED` with `needsConsent: false`. Handle it by obtaining a fresh token or reconnecting. Only HTTP 403 sets `needsConsent: true`.
 - 37e3e79: Add `getContextDevOAuthAccessTokenResult` and `ContextDevOAuthAccessTokenResult` for typed session, account, and token failures. Preserve the return and rejection behavior of `getContextDevOAuthAccessToken`.
+- 598317f: Add repository, README, and issue links to the npm package, clarify its description and keywords, and let the publishing environment determine provenance.
 
 ## 0.0.4
 
